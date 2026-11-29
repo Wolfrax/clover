@@ -269,7 +269,7 @@ body {
   <div class="stat-card">
     <div class="label">Active Stations</div>
     <div class="value" id="stat-count">&mdash;</div>
-    <div class="sub">of 246 total SMHI</div>
+    <div class="sub" id="stat-count-sub">&nbsp;</div>
   </div>
 </div>
 
@@ -321,7 +321,7 @@ body {
 </div>
 
 <footer class="app-footer">
-  <p>&copy; Mats Melander &mdash; Data: SMHI Open Data</p>
+  <p>&copy; Mats Melander &mdash; Data: SMHI Open Data, Trafikverket</p>
 </footer>
 
 <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.6.1/jquery.min.js"></script>
@@ -336,7 +336,7 @@ body {
 (function () {
   'use strict';
 
-  // ── Data processing (preserve original deduplication logic) ───────────────
+  // ── Data processing ───────────────
   function processStations(weatherData, key) {
     var raw = weatherData[key];
     var maxVal, minVal;
@@ -346,11 +346,11 @@ body {
     });
     var stns = [];
     raw.forEach(function (p) {
-      var lon = Math.round(p.lon * 100) / 100;
-      var lat = Math.round(p.lat * 100) / 100;
-      var found = stns.find(function (e) { return e.lon === lon && e.lat === lat; });
+      // Nearby duplicates are merged by collector.py, identical positions would break the Voronoi calculation
+      var found = stns.find(function (e) { return e.lon === p.lon && e.lat === p.lat; });
       if (!found && p.active) {
-        stns.push({ lon: lon, lat: lat, station: p.station, val: p.val });
+        stns.push({ lon: p.lon, lat: p.lat, station: p.station, val: p.val,
+                    source: p.source || 'SMHI', observed: p.observed });
         maxVal = Math.max(maxVal, p.val);
         minVal = Math.min(minVal, p.val);
       }
@@ -358,20 +358,51 @@ body {
     return { stns: stns, max: maxVal, min: minVal, date: weatherData.date };
   }
 
+  // ── Area-weighted average ─────────────────────────────────────────────────
+  // Stations are denser in the south, a plain mean would be biased. Draw Sweden on a small canvas using an
+  // equal-area projection, every pixel then counts as the temperature of its nearest station.
+  function areaAverage(stns) {
+    var W = 200, H = 270;
+    var canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    var ctx = canvas.getContext('2d');
+    var projection = d3.geoEqualEarth().fitSize([W, H], geojson_swe);
+    ctx.beginPath();
+    d3.geoPath(projection, ctx)(geojson_swe);
+    ctx.fill();
+    var px = ctx.getImageData(0, 0, W, H).data;
+    var delaunay = d3.geoDelaunay(stns.map(function (s) { return [s.lon, s.lat]; }));
+    var sum = 0, n = 0, last = 0;
+    for (var y = 0; y < H; y++) {
+      for (var x = 0; x < W; x++) {
+        if (px[4 * (y * W + x) + 3] < 128) continue;
+        var p = projection.invert([x + 0.5, y + 0.5]);
+        last = delaunay.find(p[0], p[1], last);
+        sum += stns[last].val;
+        n++;
+      }
+    }
+    return n ? sum / n : d3.mean(stns, function (s) { return s.val; });
+  }
+
   // ── Stat card population ──────────────────────────────────────────────────
   function populateStats(pts) {
     var stns   = pts.stns;
     var minStn = stns.reduce(function (a, b) { return a.val < b.val ? a : b; });
     var maxStn = stns.reduce(function (a, b) { return a.val > b.val ? a : b; });
-    var avg    = (stns.reduce(function (s, a) { return s + a.val; }, 0) / stns.length).toFixed(1);
+    var avg    = areaAverage(stns).toFixed(1);
+    var smhi   = stns.filter(function (s) { return s.source === 'SMHI'; }).length;
 
     document.getElementById('stat-min').textContent     = pts.min + '°';
     document.getElementById('stat-min-stn').textContent = minStn.station;
     document.getElementById('stat-max').textContent     = pts.max + '°';
     document.getElementById('stat-max-stn').textContent = maxStn.station;
     document.getElementById('stat-avg').textContent     = avg + '°';
-    document.getElementById('stat-avg-sub').textContent = stns.length + ' active stations';
+    document.getElementById('stat-avg-sub').textContent = 'weighted by area';
     document.getElementById('stat-count').textContent   = stns.length;
+    document.getElementById('stat-count-sub').textContent =
+        smhi + ' SMHI, ' + (stns.length - smhi) + ' Trafikverket';
 
     document.getElementById('legend-min').textContent = pts.min + '°C Cold';
     document.getElementById('legend-avg').textContent = avg + '°C';
@@ -399,7 +430,8 @@ body {
     var projection = d3.geoEqualEarth()
         .fitSize([W, H], geojson_swe)
         .precision(0.1);
-    var path = d3.geoPath().projection(projection);
+    // Rounding avoids unfilled slivers that Chrome draws for vertices very close to each other
+    var path = d3.geoPath().projection(projection).digits(1);
 
     var svg = d3.select('#map-svg-wrapper')
         .append('svg')
@@ -454,7 +486,7 @@ body {
           if (!pinnedStation) { showPanel(stn); }
           tooltip.style('display', 'block')
               .html('<strong>' + stn.station + '</strong>' +
-                    '<span class="tv">' + stn.val.toFixed(1) + ' °C</span>');
+                    '<span class="tv">' + stn.val.toFixed(1) + ' °C</span> ' + stn.source);
         })
         .on('mousemove', function (event) {
           var rect = container.getBoundingClientRect();
@@ -495,7 +527,10 @@ body {
       '</div>' +
       '<div class="stn-coords">' +
         'Lat&nbsp; ' + stn.lat.toFixed(4) + '&thinsp;°N<br>' +
-        'Lon&nbsp; ' + stn.lon.toFixed(4) + '&thinsp;°E' +
+        'Lon&nbsp; ' + stn.lon.toFixed(4) + '&thinsp;°E<br>' +
+        stn.source +
+        (stn.observed ? ' ' + new Date(stn.observed).toLocaleTimeString('sv-SE',
+            { hour: '2-digit', minute: '2-digit' }) : '') +
       '</div>';
   }
 
@@ -525,7 +560,7 @@ body {
         type: 'column',
         height: 190,
         backgroundColor: 'transparent',
-        margin: [8, 4, 32, 28],
+        margin: [8, 4, 44, 36],
         animation: false
       },
       title:   { text: null },

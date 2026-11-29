@@ -14,6 +14,29 @@ from logging.handlers import RotatingFileHandler
 import threading
 import os
 import datetime
+import math
+import re
+import time
+
+MAX_AGE = 2 * 3600      # seconds, observations older than this are marked as inactive
+DUPLICATE_DIST = 0.25   # km, stations closer than this are considered to be the same station
+
+TV_URL = "https://api.trafikinfo.trafikverket.se/v2/data.json"
+# Keep the key outside of the clover directory, as that directory might be reachable through nginx (see readme.md)
+TV_AUTH = os.environ.get("CLOVER_AUTH", os.path.expanduser("~/.config/clover/auth.yml"))
+TV_QUERY = """
+<REQUEST>
+  <LOGIN authenticationkey='{key}' />
+  <QUERY objecttype='WeatherMeasurepoint' schemaversion='1'>
+    <INCLUDE>Id</INCLUDE>
+    <INCLUDE>Name</INCLUDE>
+    <INCLUDE>Deleted</INCLUDE>
+    <INCLUDE>Geometry.WGS84</INCLUDE>
+    <INCLUDE>Observation.Sample</INCLUDE>
+    <INCLUDE>Observation.Air.Temperature.Value</INCLUDE>
+  </QUERY>
+</REQUEST>
+"""
 
 smhi_keys = {
     'temp': '1',            # air temp, momentary value, 1/hour
@@ -104,10 +127,16 @@ class smhi:
                         elem["lon"] = stn["longitude"]
                         elem["lat"] = stn["latitude"]
                         elem["active"] = stn["active"]
+                        elem["source"] = "SMHI"
+                        elem["id"] = "smhi-{}".format(stn["key"])
                         try:
                             # NB if we take the last element we get the latest value,
                             # the first element (0) is the oldest, the last is the youngest (in case we have a list)
                             elem["val"] = float(lnk["value"][-1]["value"])
+                            elem["observed"] = lnk["value"][-1]["date"]  # ms since epoch
+                            if is_old(elem["observed"]):
+                                elem["active"] = False
+                                logger.info("{}: observation is too old".format(stn["name"]))
                         except (ValueError, IndexError):
                             elem[key] = 0
                             elem["active"] = False  # Mark as inactive as we couldn't parse the value
@@ -127,6 +156,88 @@ class smhi:
         logger.info("Exiting {}, no of stations: {}".format(key, len(lst)))
 
         return lst
+
+
+def is_old(ms):
+    return time.time() - ms / 1000 > MAX_AGE
+
+
+def get_trafikverket():
+    """
+    Get air temperature for all Trafikverket weather stations with a single request.
+    Returns an empty list if anything fails, the map is then based on SMHI only.
+    """
+    logger.info("Starting Trafikverket")
+
+    try:
+        import yaml  # Imported here, if missing we can still collect from SMHI
+        with open(TV_AUTH, "r") as f:
+            key = yaml.safe_load(f)["auth"]["key"]
+    except (ImportError, OSError, KeyError, TypeError) as e:
+        logger.error("Trafikverket skipped, no key: {}".format(e))
+        return []
+    except Exception as e:  # yaml parse errors, do not log the message as it might quote the file
+        logger.error("Trafikverket skipped, can't parse {} ({})".format(TV_AUTH, type(e).__name__))
+        return []
+
+    try:
+        r = requests.post(TV_URL, data=TV_QUERY.format(key=key).encode("utf-8"),
+                          headers={"Content-Type": "text/xml"}, timeout=30)
+        r.raise_for_status()
+        points = r.json()["RESPONSE"]["RESULT"][0]["WeatherMeasurepoint"]
+    except (requests.exceptions.RequestException, ValueError, KeyError, IndexError, TypeError) as e:
+        logger.error("Trafikverket failed: {}".format(type(e).__name__))
+        return []
+
+    lst = []
+    for p in points:
+        try:
+            if p.get("Deleted"):
+                continue
+            obs = p["Observation"]
+            val = obs.get("Air", {}).get("Temperature", {}).get("Value")
+            if val is None:
+                continue  # Road surface sensors ("Fjärryta") have no air temperature
+            # "POINT (18.04221 59.38437)", longitude first
+            lon, lat = [float(v) for v in re.findall(r"-?\d+(?:\.\d+)?", p["Geometry"]["WGS84"])[:2]]
+            # Fractions of seconds are removed, Python before 3.11 only accepts 3 or 6 digits
+            ts = datetime.datetime.fromisoformat(re.sub(r"\.\d+", "", obs["Sample"]).replace("Z", "+00:00"))
+            observed = int(ts.timestamp() * 1000)
+            lst.append({"station": p["Name"], "updated": observed, "lon": lon, "lat": lat,
+                        "active": not is_old(observed), "source": "Trafikverket",
+                        "id": "tv-{}".format(p["Id"]), "val": float(val), "observed": observed})
+        except (KeyError, ValueError, TypeError, AttributeError) as e:
+            logger.info("Trafikverket, skipping {}: {}".format(p.get("Name"), e))
+
+    logger.info("Exiting Trafikverket, no of stations: {}".format(len(lst)))
+    return lst
+
+
+def distance(a, b):
+    """Great circle distance in km between two stations"""
+    lat1, lat2 = math.radians(a["lat"]), math.radians(b["lat"])
+    h = (math.sin((lat2 - lat1) / 2) ** 2 +
+         math.cos(lat1) * math.cos(lat2) * math.sin(math.radians(b["lon"] - a["lon"]) / 2) ** 2)
+    return 2 * 6371 * math.asin(math.sqrt(h))
+
+
+def merge(*lists):
+    """
+    Merge lists of stations, dropping active stations that are duplicates of a station already included.
+    Earlier lists have precedence. Some stations (Kiruna, Persön...) are reported by both SMHI and Trafikverket.
+    """
+    result = []
+    for stn in [s for l in lists for s in l]:
+        if stn["active"]:
+            # Compare latitude first as it is cheap, 0.01 degree is more than 1 km
+            dup = next((s for s in result if s["active"] and abs(s["lat"] - stn["lat"]) < 0.01 and
+                        distance(s, stn) < DUPLICATE_DIST), None)
+            if dup is not None:
+                logger.info("Duplicate: {} ({}), keeping {} ({})".format(stn["station"], stn["source"],
+                                                                         dup["station"], dup["source"]))
+                continue
+        result.append(stn)
+    return result
 
 
 def store(l):
@@ -174,6 +285,11 @@ if __name__ == "__main__":
         if data is not None:
             weather_data[k] = data
         i += 1
+
+    weather_data['temp'] = merge(weather_data.get('temp', []), get_trafikverket())
+    if not any(s['active'] for s in weather_data['temp']):
+        logger.error("No data, keeping previous file")
+        sys.exit(1)
 
     store(weather_data)
     logger.info("Done")

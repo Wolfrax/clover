@@ -3,7 +3,7 @@
 ![Example](ex.png)
 
 Clover is a small project to
-1. Automatically collect a selection of open weather data from SMHI
+1. Automatically collect a selection of open weather data from SMHI and Trafikverket
 2. Display this data using an SVG map of Sweden
 
 The purpose is a [D3](https://d3js.org/) excercise using some real data. The specifics are described in 
@@ -84,6 +84,17 @@ Now install in this environment
     (venv) $ pip3 install requests
     (venv) $ pip3 install flask
     (venv) $ pip3 install gunicorn
+    (venv) $ pip3 install pyyaml
+
+`collector.py` needs an API key for Trafikverket. By default it is read from `~/.config/clover/auth.yml`, use the
+environment variable `CLOVER_AUTH` to read another file (for example the one used by the tv-application). Note that the
+file should not be stored in the clover directory, as that is linked in the nginx-root below.
+
+    auth:
+        key: <key>
+
+Without a key, only SMHI stations are collected. Observations older than 2 hours are not used and stations closer
+than 250 m to each other are merged (SMHI is kept).
 
 The `emitter.py` script reads from `/var/local/clover_weather.js`, softlink this
 
