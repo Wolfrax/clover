@@ -18,7 +18,6 @@
   --radius: 10px;
 }
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { height: 100%; }
 body {
   background: var(--bg);
   color: var(--text);
@@ -100,7 +99,7 @@ body {
   grid-template-columns: 1fr 296px;
   gap: 10px;
   padding: 0 24px 24px;
-  flex: 1;
+  flex: 1 0 auto;
   min-height: calc(100vh - 168px);
 }
 .map-panel {
@@ -242,6 +241,11 @@ body {
   border-top: 1px solid var(--border);
   background: var(--surface);
   flex-shrink: 0;
+}
+/* Sweden is tall and narrow: use a tall map, and keep the details in view while scrolling */
+@media (min-width: 901px) {
+  .map-panel    { min-height: 1200px; }
+  .detail-panel { position: sticky; top: 64px; align-self: start; }
 }
 @media (max-width: 900px) {
   .main-content  { grid-template-columns: 1fr; min-height: auto; }
@@ -461,9 +465,11 @@ body {
     var H = wrapper.clientHeight;
     if (!H || H < 100) H = Math.min(W * 1.7, window.innerHeight * 0.78);
 
-    var projection = d3.geoEqualEarth()
-        .fitSize([W, H], geojson_swe)
-        .precision(0.1);
+    // Lambert azimuthal equal-area centred on Sweden, keeps areas and (almost) shapes
+    var projection = d3.geoAzimuthalEqualArea()
+        .rotate([-16.5, -62.5])
+        .precision(0.1)
+        .fitExtent([[8, 8], [W - 8, H - 8]], geojson_swe);
     // Rounding avoids unfilled slivers that Chrome draws for vertices very close to each other
     var path = d3.geoPath().projection(projection).digits(1);
 
