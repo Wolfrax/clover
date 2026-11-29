@@ -247,6 +247,22 @@ body {
   .map-panel    { min-height: 1200px; }
   .detail-panel { position: sticky; top: 64px; align-self: start; }
 }
+/* Computers (mouse or trackpad, not iPad/iPhone): fit everything in the window, all of Sweden is visible */
+@media (min-width: 901px) and (hover: hover) and (pointer: fine) {
+  body          { height: 100vh; }
+  .app-header   { padding: 6px 24px; }
+  .stat-row     { padding: 8px 24px; }
+  .stat-card    { padding: 8px 16px; }
+  .stat-card .label { margin-bottom: 3px; }
+  .stat-card .value { font-size: 1.6rem; margin-bottom: 2px; }
+  .main-content { flex: 1 1 0; min-height: 320px; padding-bottom: 8px; grid-template-rows: minmax(0, 1fr); }
+  .map-panel    { min-height: 0; }
+  .map-header   { padding: 6px 16px; }
+  .legend-bar   { padding: 6px 16px; }
+  .detail-panel { position: static; align-self: stretch; overflow-y: auto; }
+  .detail-card  { flex-shrink: 0; }
+  .app-footer   { padding: 4px; }
+}
 @media (max-width: 900px) {
   .main-content  { grid-template-columns: 1fr; min-height: auto; }
   .stat-row      { grid-template-columns: repeat(2, 1fr); }
