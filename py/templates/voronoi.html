@@ -122,7 +122,19 @@ body {
   letter-spacing: 0.9px;
   color: var(--muted);
   flex-shrink: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
 }
+.border-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.border-toggle input { accent-color: var(--accent); cursor: pointer; }
 #map-container {
   flex: 1;
   position: relative;
@@ -276,7 +288,10 @@ body {
 <div class="main-content">
 
   <div class="map-panel">
-    <div class="map-header">Voronoi Temperature Regions &mdash; hover to inspect, click to pin</div>
+    <div class="map-header">
+      <span>Voronoi Temperature Regions &mdash; hover to inspect, click to pin</span>
+      <label class="border-toggle"><input type="checkbox" id="border-toggle">Borders</label>
+    </div>
     <div id="map-container">
       <div id="map-svg-wrapper"></div>
       <div class="legend-bar">
@@ -419,6 +434,25 @@ body {
   var geojson_swe, colorScale, stations, cells;
   var pinnedStation = null;
 
+  // Without borders each cell is outlined in its own colour, with no outline at all the browser
+  // leaves faint seams between the cells
+  function styleBorders() {
+    var on = document.getElementById('border-toggle').checked;
+    d3.selectAll('#map-svg .cell')
+        .style('stroke', function (d, i) { return on ? 'rgba(255,255,255,0.32)' : colorScale(stations[i].val); })
+        .style('stroke-width', on ? 0.5 : 0.8);
+  }
+
+  // The choice is remembered, localStorage might be blocked by the browser
+  function initBorderToggle() {
+    var box = document.getElementById('border-toggle');
+    try { box.checked = localStorage.getItem('clover-borders') === '1'; } catch (e) { box.checked = false; }
+    box.addEventListener('change', function () {
+      try { localStorage.setItem('clover-borders', box.checked ? '1' : '0'); } catch (e) { /* not remembered */ }
+      styleBorders();
+    });
+  }
+
   function renderMap() {
     d3.select('#map-svg').remove();
 
@@ -466,23 +500,20 @@ body {
     var tooltip  = d3.select('#map-tooltip');
     var container = document.getElementById('map-container');
 
-    svg.append('g')
-        .attr('clip-path', 'url(#swe-clip)')
-        .selectAll('path')
+    var cellGroup = svg.append('g').attr('clip-path', 'url(#swe-clip)');
+
+    cellGroup.selectAll('path')
         .data(cells.features)
         .enter()
         .append('path')
+        .attr('class', 'cell')
         .attr('d', path)
         .style('fill', function (d, i) { return colorScale(stations[i].val); })
-        .style('stroke', 'rgba(255,255,255,0.32)')
-        .style('stroke-width', 0.5)
         .style('cursor', 'pointer')
         .on('mouseover', function (event, d) {
           var i = cells.features.indexOf(d);
           var stn = stations[i];
-          d3.select(this)
-              .style('stroke', 'rgba(255,255,255,0.9)')
-              .style('stroke-width', 2);
+          hover.attr('d', path(d)).style('display', null);
           if (!pinnedStation) { showPanel(stn); }
           tooltip.style('display', 'block')
               .html('<strong>' + stn.station + '</strong>' +
@@ -495,9 +526,7 @@ body {
               .style('top',  (event.clientY - rect.top  + 14) + 'px');
         })
         .on('mouseout', function () {
-          d3.select(this)
-              .style('stroke', 'rgba(255,255,255,0.32)')
-              .style('stroke-width', 0.5);
+          hover.style('display', 'none');
           tooltip.style('display', 'none');
           if (!pinnedStation) { clearPanel(); }
         })
@@ -506,6 +535,19 @@ body {
           pinnedStation = stations[i];
           showPanel(stations[i]);
         });
+
+    styleBorders();
+
+    // Outline of the hovered cell, above all cells. Dark on white to be visible on any colour
+    var hover = cellGroup.selectAll('.hover')
+        .data([['#ffffff', 3.5], ['#0f172a', 1.2]])
+        .join('path')
+        .attr('class', 'hover')
+        .style('fill', 'none')
+        .style('stroke', function (d) { return d[0]; })
+        .style('stroke-width', function (d) { return d[1]; })
+        .style('pointer-events', 'none')
+        .style('display', 'none');
 
     // Country border on top
     svg.append('g').selectAll('path')
@@ -620,6 +662,7 @@ body {
           .domain([pts.max, pts.min]);
 
       populateStats(pts);
+      initBorderToggle();
       renderMap();
       buildDistChart(pts.min, pts.max);
 
