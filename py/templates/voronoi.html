@@ -242,7 +242,7 @@ body {
   background: var(--surface);
   flex-shrink: 0;
 }
-/* Sweden is tall and narrow: use a tall map, and keep the details in view while scrolling */
+/* Use a tall map, and keep the details in view while scrolling */
 @media (min-width: 901px) {
   .map-panel    { min-height: 1200px; }
   .detail-panel { position: sticky; top: 64px; align-self: start; }
@@ -465,9 +465,9 @@ body {
     var H = wrapper.clientHeight;
     if (!H || H < 100) H = Math.min(W * 1.7, window.innerHeight * 0.78);
 
-    // Lambert azimuthal equal-area centred on Sweden, keeps areas and (almost) shapes
-    var projection = d3.geoAzimuthalEqualArea()
-        .rotate([-16.5, -62.5])
+    // Equal Earth rotated to 17°E, the central meridian of Sweden, keeps areas
+    var projection = d3.geoEqualEarth()
+        .rotate([-17, 0])
         .precision(0.1)
         .fitExtent([[8, 8], [W - 8, H - 8]], geojson_swe);
     // Rounding avoids unfilled slivers that Chrome draws for vertices very close to each other
