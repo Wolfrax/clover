@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Clover — Last 24 Hours</title>
+  <link rel="shortcut icon" href="https://www.viltstigen.se/favicon.png">
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Share+Tech+Mono&family=Exo+2:wght@300;400;600&display=swap" rel="stylesheet">
+  <style>
+:root {
+  --bg: #f0f4f8; --surface: #ffffff; --border: #dde3ed; --accent: #2563eb;
+  --text: #0f172a; --muted: #64748b; --cold: #4575b4; --warm: #d73027;
+  --shadow: 0 1px 3px rgba(0,0,0,0.08), 0 4px 16px rgba(0,0,0,0.06);
+  --radius: 10px;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--text); font-family: 'Exo 2', sans-serif;
+       display: flex; flex-direction: column; }
+.app-header { display: flex; align-items: center; justify-content: space-between; padding: 6px 24px;
+              background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow); }
+.logo { font-family: 'Anton', sans-serif; font-size: 1.3rem; color: var(--accent); letter-spacing: 2px; }
+.logo span { color: var(--text); font-size: 0.95rem; letter-spacing: 0.3px; margin-left: 6px; }
+.header-right { display: flex; align-items: center; gap: 14px; }
+.nav-link { font-size: 0.78rem; font-weight: 600; color: var(--accent); text-decoration: none;
+            border: 1px solid var(--accent); border-radius: 6px; padding: 3px 10px; white-space: nowrap; }
+.nav-link:hover { background: var(--accent); color: #fff; }
+.tag { font-family: 'Share Tech Mono', monospace; font-size: 0.72rem; color: var(--muted);
+       border: 1px dashed var(--border); border-radius: 5px; padding: 2px 8px; }
+.stat-row { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: 10px; padding: 8px 24px; }
+.stat-card { background: var(--surface); border-radius: var(--radius); padding: 8px 16px;
+             box-shadow: var(--shadow); border: 1px solid var(--border); }
+.stat-card .label { font-size: 0.62rem; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase;
+                    color: var(--muted); margin-bottom: 3px; }
+.stat-card .value { font-family: 'Anton', sans-serif; font-size: 1.6rem; line-height: 1; margin-bottom: 2px;
+                    font-variant-numeric: tabular-nums; }
+.stat-card .sub { font-size: 0.72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat-card.cold .value { color: var(--cold); }
+.stat-card.hot  .value { color: var(--warm); }
+.stat-card.clock .value { font-family: 'Share Tech Mono', monospace; font-size: 1.9rem; color: var(--accent); }
+.main { display: grid; grid-template-columns: 1fr 300px; gap: 10px; padding: 0 24px 10px;
+        flex: 1 1 0; min-height: 520px; grid-template-rows: minmax(0, 1fr); }
+.panel { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow);
+         border: 1px solid var(--border); overflow: hidden; }
+.map-panel { display: flex; flex-direction: column; min-height: 0; }
+.map-header { padding: 6px 16px; border-bottom: 1px solid var(--border); font-size: 0.68rem; font-weight: 600;
+              text-transform: uppercase; letter-spacing: 0.9px; color: var(--muted);
+              display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+#map-wrap { flex: 1 1 0; position: relative; min-height: 200px; }
+#map { position: absolute; inset: 0; display: block; cursor: crosshair; }
+.legend { padding: 6px 16px 4px; border-top: 1px solid var(--border); }
+#legend-bar { height: 10px; border-radius: 5px; }
+.legend-labels { display: flex; justify-content: space-between; font-family: 'Share Tech Mono', monospace;
+                 font-size: 0.68rem; color: var(--muted); margin-top: 3px; }
+.legend-labels .c { color: var(--cold); font-weight: 600; }
+.legend-labels .w { color: var(--warm); font-weight: 600; }
+.transport { display: flex; align-items: center; gap: 6px; padding: 6px 12px 0; border-top: 1px solid var(--border); }
+.transport button { font: 600 0.85rem 'Exo 2', sans-serif; color: var(--text); background: var(--bg);
+                    border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; cursor: pointer; min-width: 36px; }
+.transport button:hover { border-color: var(--accent); color: var(--accent); }
+.transport button.play { background: var(--accent); color: #fff; border-color: var(--accent); min-width: 78px; }
+.transport .hint { margin-left: auto; font-size: 0.68rem; color: var(--muted); }
+#timeline { display: block; width: 100%; height: 96px; cursor: ew-resize; touch-action: none; }
+.tooltip { position: absolute; pointer-events: none; background: #fff; border: 1px solid var(--border);
+           border-radius: 6px; padding: 6px 10px; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.14);
+           display: none; white-space: nowrap; z-index: 5; }
+.tooltip strong { display: block; margin-bottom: 2px; }
+.tooltip .tv { font-family: 'Share Tech Mono', monospace; font-size: 13px; }
+.tooltip .est { color: var(--muted); font-style: italic; }
+.side { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; min-height: 0; }
+.card { padding: 12px 16px; flex-shrink: 0; }
+.card-title { font-size: 0.62rem; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted);
+              margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.ctl { margin-bottom: 10px; }
+.ctl label { display: flex; justify-content: space-between; font-size: 0.78rem; margin-bottom: 3px; }
+.ctl label b { font-family: 'Share Tech Mono', monospace; font-weight: 400; color: var(--accent); }
+.ctl input[type=range] { width: 100%; accent-color: var(--accent); }
+.ctl select { width: 100%; font: 0.8rem 'Exo 2', sans-serif; padding: 3px 4px; border: 1px solid var(--border); border-radius: 5px; }
+.checks { display: flex; gap: 16px; font-size: 0.78rem; margin: 4px 0 8px; }
+.checks input { accent-color: var(--accent); }
+.cycle { font-size: 0.74rem; color: var(--muted); background: var(--bg); border-radius: 6px; padding: 6px 8px; line-height: 1.5; }
+.cycle b { color: var(--text); font-family: 'Share Tech Mono', monospace; font-weight: 400; }
+.placeholder { color: var(--muted); font-size: 0.8rem; line-height: 1.6; text-align: center; padding: 14px 8px;
+               border: 1.5px dashed var(--border); border-radius: 6px; }
+.stn-name { font-family: 'Anton', sans-serif; font-size: 1.05rem; line-height: 1.25; }
+.stn-src { font-size: 0.72rem; color: var(--muted); margin-bottom: 6px; }
+.stn-temp { font-family: 'Share Tech Mono', monospace; font-size: 2.2rem; line-height: 1; margin-bottom: 4px; }
+.stn-temp .unit { font-size: 1rem; color: var(--muted); }
+.stn-est { font-size: 0.72rem; color: var(--muted); font-style: italic; min-height: 1em; }
+#spark { display: block; width: 100%; height: 90px; margin-top: 6px; }
+.app-footer { text-align: center; padding: 4px; font-size: 0.7rem; color: var(--muted);
+              border-top: 1px solid var(--border); background: var(--surface); }
+@media (max-width: 900px) {
+  html, body { height: auto; }
+  .main { grid-template-columns: 1fr; grid-template-rows: auto; flex: none; }
+  .side { overflow: visible; }
+  #map-wrap { height: 130vw; flex: none; }
+  .tag, .transport .hint { display: none; }
+  .logo span { display: block; margin-left: 0; font-size: 0.8rem; }
+  .app-header, .stat-row, .main { padding-left: 10px; padding-right: 10px; }
+  .stat-row { grid-template-columns: 1fr 1fr; }
+}
+  </style>
+</head>
+<body>
+
+<header class="app-header">
+  <div class="logo">&#127777; CLOVER<span>&#8212; 24 hour playback</span></div>
+  <div class="header-right">
+    <div class="tag" id="data-tag">Loading&hellip;</div>
+    <a class="nav-link" href="./">&#8592; Live map</a>
+  </div>
+</header>
+
+<div class="stat-row">
+  <div class="stat-card clock">
+    <div class="label">Time</div>
+    <div class="value" id="s-time">--:--</div>
+    <div class="sub" id="s-date">&nbsp;</div>
+  </div>
+  <div class="stat-card cold">
+    <div class="label">Min Temperature</div>
+    <div class="value" id="s-min">&mdash;</div>
+    <div class="sub" id="s-min-stn">&nbsp;</div>
+  </div>
+  <div class="stat-card hot">
+    <div class="label">Max Temperature</div>
+    <div class="value" id="s-max">&mdash;</div>
+    <div class="sub" id="s-max-stn">&nbsp;</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Sweden Average</div>
+    <div class="value" id="s-avg">&mdash;</div>
+    <div class="sub">weighted by area</div>
+  </div>
+</div>
+
+<div class="main">
+  <div class="panel map-panel">
+    <div class="map-header">
+      <span>Voronoi temperature regions &mdash; hover to inspect, click to pin</span>
+      <span id="frame-no"></span>
+    </div>
+    <div id="map-wrap">
+      <canvas id="map"></canvas>
+      <div id="tooltip" class="tooltip"></div>
+    </div>
+    <div class="legend">
+      <div id="legend-bar"></div>
+      <div class="legend-labels">
+        <span class="c" id="lg-min"></span>
+        <span>same colour scale for all 24 hours</span>
+        <span class="w" id="lg-max"></span>
+      </div>
+    </div>
+    <div class="transport">
+      <button id="b-first" title="Oldest (Home)">&#9198;</button>
+      <button id="b-prev" title="Previous hour (&larr;)">&#9664;</button>
+      <button id="b-play" class="play" title="Play / pause (space)">&#9654; Play</button>
+      <button id="b-next" title="Next hour (&rarr;)">&#9654;</button>
+      <button id="b-last" title="Newest (End)">&#9197;</button>
+      <span class="hint">Drag in the chart to scrub &middot; blue: average, band: min&ndash;max</span>
+    </div>
+    <svg id="timeline"></svg>
+  </div>
+
+  <div class="side">
+    <div class="panel card">
+      <div class="card-title">Playback</div>
+      <div class="ctl">
+        <label>Stay on each hour <b id="v-hold"></b></label>
+        <input type="range" id="c-hold" min="0" max="5" step="0.1">
+      </div>
+      <div class="ctl">
+        <label>Transition to next hour <b id="v-trans"></b></label>
+        <input type="range" id="c-trans" min="0" max="4" step="0.1">
+      </div>
+      <div class="ctl">
+        <label>Extra stay on the newest hour <b id="v-end"></b></label>
+        <input type="range" id="c-end" min="0" max="10" step="0.5">
+      </div>
+      <div class="ctl">
+        <label>Transition curve</label>
+        <select id="c-ease">
+          <option value="cubic">Ease in and out (smooth start and stop)</option>
+          <option value="sine">Gentle ease (sine)</option>
+          <option value="linear">Linear (constant speed)</option>
+        </select>
+      </div>
+      <div class="checks">
+        <label><input type="checkbox" id="c-loop"> Loop</label>
+        <label><input type="checkbox" id="c-border"> Borders</label>
+      </div>
+      <div class="cycle" id="cycle"></div>
+    </div>
+
+    <div class="panel card">
+      <div class="card-title">Station</div>
+      <div id="stn">
+        <div class="placeholder">Hover a region to preview<br>click to pin</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer class="app-footer">&copy; Mats Melander &mdash; Data: SMHI Open Data, Trafikverket</footer>
+
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script src="https://d3js.org/topojson.v1.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-delaunay@6"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-geo-voronoi@2"></script>
+
+<script>
+(function () {
+  'use strict';
+
+  // ── Data ──────────────────────────────────────────────────────────────────
+  var stations, N, M, times, vals, est, swe;
+  var weights, wSum, delaunay;
+  var vmin, vmax, lut;
+
+  // One value per station and hour. Gaps are filled by straight lines between the readings before and after,
+  // at the ends the nearest reading is kept. The Voronoi cells then never change during playback, only colours.
+  function prepare(h) {
+    stations = h.stations;
+    N = h.frames.length;
+    M = stations.length;
+    times = h.frames.map(function (f) { return new Date(f.date); });
+    vals = h.frames.map(function () { return new Float32Array(M); });
+    est  = h.frames.map(function () { return new Uint8Array(M); });
+    for (var i = 0; i < M; i++) {
+      var known = [];
+      for (var k = 0; k < N; k++) if (h.frames[k].vals[i] !== null) known.push(k);
+      for (k = 0; k < N; k++) {
+        var v = h.frames[k].vals[i];
+        if (v !== null) { vals[k][i] = v; continue; }
+        est[k][i] = 1;
+        var a = -1, b = -1;
+        for (var j = 0; j < known.length; j++) {
+          if (known[j] < k) a = known[j];
+          else { b = known[j]; break; }
+        }
+        var va = a >= 0 ? h.frames[a].vals[i] : null, vb = b >= 0 ? h.frames[b].vals[i] : null;
+        vals[k][i] = va === null ? vb : vb === null ? va : va + (vb - va) * (k - a) / (b - a);
+      }
+    }
+    // A fixed scale over all hours, a scale per hour would make colours change without the temperature changing
+    vmin = Infinity; vmax = -Infinity;
+    vals.forEach(function (f) { for (var i = 0; i < M; i++) { vmin = Math.min(vmin, f[i]); vmax = Math.max(vmax, f[i]); } });
+    var scale = d3.scaleSequential(d3.interpolateRdYlBu).domain([vmax, vmin]);
+    lut = [];
+    for (var s = 0; s < 512; s++) lut.push(scale(vmin + (vmax - vmin) * s / 511));
+    document.getElementById('legend-bar').style.background =
+        'linear-gradient(to right,' + d3.range(0, 1.0001, 0.1).map(function (t) {
+          return scale(vmin + (vmax - vmin) * t) + ' ' + (t * 100) + '%'; }).join(',') + ')';
+    document.getElementById('lg-min').textContent = vmin.toFixed(1) + ' °C';
+    document.getElementById('lg-max').textContent = vmax.toFixed(1) + ' °C';
+  }
+
+  function colour(v) { return lut[Math.round((v - vmin) / (vmax - vmin) * 511)]; }
+
+  // Land area per station: Sweden drawn small with an equal-area projection, each pixel counts for its nearest
+  // station. Computed once, the area average of any hour is then a weighted sum.
+  function areaWeights() {
+    var W = 200, H = 300, cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    var ctx = cv.getContext('2d'), pr = d3.geoEqualEarth().rotate([-17, 0]).fitSize([W, H], swe);
+    ctx.beginPath(); d3.geoPath(pr, ctx)(swe); ctx.fill();
+    var px = ctx.getImageData(0, 0, W, H).data, last = 0;
+    weights = new Float32Array(M); wSum = 0;
+    for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+      if (px[4 * (y * W + x) + 3] < 128) continue;
+      var p = pr.invert([x + 0.5, y + 0.5]);
+      last = delaunay.find(p[0], p[1], last);
+      weights[last]++; wSum++;
+    }
+  }
+
+  // ── Current state: between hour a and hour b, fraction t ─────────────────
+  var cur = { a: 0, b: 0, t: 0 };
+  var curVals;
+
+  function pos() {   // position on the timeline, 0 .. N-1
+    return cur.b === cur.a ? cur.a : cur.b < cur.a ? cur.a + cur.t : cur.a + (cur.b - cur.a) * cur.t;
+  }
+
+  function computeVals() {
+    var A = vals[cur.a], B = vals[cur.b], t = cur.t;
+    for (var i = 0; i < M; i++) curVals[i] = A[i] + (B[i] - A[i]) * t;
+  }
+
+  // ── Map ───────────────────────────────────────────────────────────────────
+  var canvas = document.getElementById('map'), ctx = canvas.getContext('2d');
+  var projection, cellPaths, swePath, cellsGeo, dpr = 1, cssW = 0, cssH = 0;
+  var hoverIdx = -1, pinnedIdx = -1, borders = false;
+
+  function layout() {
+    var wrap = document.getElementById('map-wrap');
+    cssW = wrap.clientWidth; cssH = wrap.clientHeight;
+    dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(cssW * dpr); canvas.height = Math.round(cssH * dpr);
+    canvas.style.width = cssW + 'px'; canvas.style.height = cssH + 'px';
+    projection = d3.geoEqualEarth().rotate([-17, 0]).precision(0.1)
+        .fitExtent([[8, 8], [cssW - 8, cssH - 8]], swe);
+    var path = d3.geoPath(projection).digits(1);
+    swePath = new Path2D(path(swe));
+    cellPaths = cellsGeo.map(function (f) { var d = f.geometry ? path(f) : null; return d ? new Path2D(d) : null; });
+    draw();
+  }
+
+  function draw() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssW, cssH);
+    ctx.fillStyle = '#dfe6ef';
+    ctx.fill(swePath);
+    ctx.save();
+    ctx.clip(swePath);
+    // Without borders each cell is also outlined in its own colour, otherwise faint seams show between cells
+    ctx.lineWidth = borders ? 0.5 : 0.8;
+    for (var i = 0; i < M; i++) {
+      var p = cellPaths[i];
+      if (!p) continue;
+      var c = colour(curVals[i]);
+      ctx.fillStyle = c;
+      ctx.fill(p);
+      if (!borders) { ctx.strokeStyle = c; ctx.stroke(p); }
+    }
+    if (borders) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.32)';
+      for (i = 0; i < M; i++) if (cellPaths[i]) ctx.stroke(cellPaths[i]);
+    }
+    var hl = pinnedIdx >= 0 ? pinnedIdx : hoverIdx;
+    [hoverIdx, pinnedIdx].forEach(function (j) {
+      if (j < 0 || !cellPaths[j]) return;
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3.5; ctx.stroke(cellPaths[j]);
+      ctx.strokeStyle = '#0f172a'; ctx.lineWidth = j === hl ? 1.4 : 0.8; ctx.stroke(cellPaths[j]);
+    });
+    ctx.restore();
+    ctx.strokeStyle = '#7a8fa8'; ctx.lineWidth = 1;
+    ctx.stroke(swePath);
+  }
+
+  function stationAt(event) {
+    var r = canvas.getBoundingClientRect();
+    var p = projection.invert([event.clientX - r.left, event.clientY - r.top]);
+    if (!p || !d3.geoContains(swe, p)) return -1;
+    return delaunay.find(p[0], p[1], hoverIdx >= 0 ? hoverIdx : 0);
+  }
+
+  var tooltip = document.getElementById('tooltip');
+  canvas.addEventListener('mousemove', function (event) {
+    var i = stationAt(event);
+    if (i !== hoverIdx) { hoverIdx = i; if (pinnedIdx < 0) buildStation(i); draw(); }
+    if (i < 0) { tooltip.style.display = 'none'; return; }
+    var r = canvas.getBoundingClientRect();
+    tooltip.style.display = 'block';
+    tooltip.style.left = (event.clientX - r.left + 14) + 'px';
+    tooltip.style.top = (event.clientY - r.top + 14) + 'px';
+    updateTooltip();
+  });
+  canvas.addEventListener('mouseleave', function () {
+    hoverIdx = -1; tooltip.style.display = 'none';
+    if (pinnedIdx < 0) buildStation(-1);
+    draw();
+  });
+  canvas.addEventListener('click', function (event) {
+    var i = stationAt(event);
+    pinnedIdx = i === pinnedIdx ? -1 : i;
+    buildStation(pinnedIdx >= 0 ? pinnedIdx : hoverIdx);
+    draw();
+  });
+
+  function isEstimated(i) {
+    var k = Math.round(pos()) % N;
+    return est[k][i] === 1;
+  }
+
+  function updateTooltip() {
+    if (hoverIdx < 0 || tooltip.style.display === 'none') return;
+    var s = stations[hoverIdx];
+    tooltip.innerHTML = '<strong>' + s.station + '</strong><span class="tv">' + curVals[hoverIdx].toFixed(1) +
+        ' °C</span> ' + s.source + (isEstimated(hoverIdx) ? ' <span class="est">no reading, estimated</span>' : '');
+  }
+
+  // ── Station panel with a 24 h curve ──────────────────────────────────────
+  var spark = null;
+
+  function buildStation(i) {
+    var el = document.getElementById('stn');
+    if (i < 0) {
+      el.innerHTML = '<div class="placeholder">Hover a region to preview<br>click to pin</div>';
+      spark = null; drawTimelineStation(-1); return;
+    }
+    var s = stations[i];
+    el.innerHTML = '<div class="stn-name">' + s.station + '</div>' +
+        '<div class="stn-src">' + s.source + ' &middot; ' + s.lat.toFixed(3) + '°N ' + s.lon.toFixed(3) + '°E' +
+        (i === pinnedIdx ? ' &middot; pinned' : '') + '</div>' +
+        '<div class="stn-temp" id="stn-temp"></div><div class="stn-est" id="stn-est"></div><svg id="spark"></svg>';
+    var svg = d3.select('#spark'), W = svg.node().clientWidth || 260, H = 90;
+    var series = vals.map(function (f, k) { return { k: k, v: f[i], e: est[k][i] }; });
+    var x = d3.scaleLinear().domain([0, N - 1]).range([26, W - 6]);
+    var y = d3.scaleLinear().domain(d3.extent(series, function (d) { return d.v; })).nice(4).range([H - 14, 6]);
+    svg.append('g').attr('transform', 'translate(26,0)')
+        .call(d3.axisLeft(y).ticks(3).tickSize(-(W - 32)).tickFormat(function (d) { return d + '°'; }))
+        .call(function (g) { g.select('.domain').remove(); g.selectAll('line').attr('stroke', '#eef2f7');
+                             g.selectAll('text').attr('fill', '#64748b').style('font-size', '9px'); });
+    svg.append('g').attr('transform', 'translate(0,' + (H - 14) + ')')
+        .call(d3.axisBottom(x).tickValues(d3.range(0, N, 6)).tickSize(0)
+            .tickFormat(function (k) { return d3.timeFormat('%H')(times[k]); }))
+        .call(function (g) { g.select('.domain').remove(); g.selectAll('text').attr('fill', '#64748b').style('font-size', '9px'); });
+    svg.append('path').datum(series).attr('fill', 'none').attr('stroke', '#0f172a').attr('stroke-width', 1.3)
+        .attr('d', d3.line().x(function (d) { return x(d.k); }).y(function (d) { return y(d.v); }));
+    svg.append('g').selectAll('circle').data(series).join('circle')
+        .attr('cx', function (d) { return x(d.k); }).attr('cy', function (d) { return y(d.v); }).attr('r', 2.2)
+        .attr('fill', function (d) { return d.e ? '#fff' : colour(d.v); })
+        .attr('stroke', function (d) { return d.e ? '#94a3b8' : 'none'; });
+    var cursor = svg.append('line').attr('y1', 4).attr('y2', H - 14).attr('stroke', '#2563eb').attr('stroke-width', 1.2);
+    var dot = svg.append('circle').attr('r', 4).attr('stroke', '#fff').attr('stroke-width', 1.5);
+    spark = { i: i, x: x, y: y, cursor: cursor, dot: dot };
+    drawTimelineStation(i);
+    updateStation();
+  }
+
+  function updateStation() {
+    if (!spark) return;
+    var i = spark.i, v = curVals[i], p = pos(), xp = spark.x(Math.min(p, N - 1));
+    var tEl = document.getElementById('stn-temp');
+    tEl.style.color = colour(v);
+    tEl.innerHTML = v.toFixed(1) + '<span class="unit">&thinsp;°C</span>';
+    document.getElementById('stn-est').textContent = isEstimated(i) ? 'No reading this hour, estimated from neighbouring hours' : '';
+    spark.cursor.attr('x1', xp).attr('x2', xp);
+    spark.dot.attr('cx', xp).attr('cy', spark.y(v)).attr('fill', colour(v));
+  }
+
+  // ── Stat cards ────────────────────────────────────────────────────────────
+  function lerpTime() {
+    var ta = times[cur.a].getTime(), tb = times[cur.b].getTime();
+    // Going from the newest back to the oldest hour, the clock jumps at the middle of the transition
+    var t = cur.b < cur.a ? (cur.t < 0.5 ? ta : tb) : ta + (tb - ta) * cur.t;
+    return new Date(t);
+  }
+
+  function updateStats() {
+    var lo = 0, hi = 0, sum = 0;
+    for (var i = 0; i < M; i++) {
+      if (curVals[i] < curVals[lo]) lo = i;
+      if (curVals[i] > curVals[hi]) hi = i;
+      sum += weights[i] * curVals[i];
+    }
+    var t = lerpTime();
+    document.getElementById('s-time').textContent = d3.timeFormat('%H:%M')(t);
+    document.getElementById('s-date').textContent = t.toLocaleDateString('sv-SE', { weekday: 'long', day: 'numeric', month: 'long' });
+    document.getElementById('s-min').textContent = curVals[lo].toFixed(1) + '°';
+    document.getElementById('s-min-stn').textContent = stations[lo].station;
+    document.getElementById('s-max').textContent = curVals[hi].toFixed(1) + '°';
+    document.getElementById('s-max-stn').textContent = stations[hi].station;
+    document.getElementById('s-avg').textContent = (sum / wSum).toFixed(1) + '°';
+    document.getElementById('frame-no').textContent = 'Hour ' + (Math.round(pos()) % N + 1) + ' of ' + N;
+  }
+
+  // ── Timeline chart: average and min-max per hour, cursor, scrubbing ──────
+  var tl = {};
+
+  function buildTimeline() {
+    var svg = d3.select('#timeline'); svg.selectAll('*').remove();
+    var W = svg.node().clientWidth, H = 96, m = { l: 34, r: 14, t: 8, b: 18 };
+    var per = vals.map(function (f, k) {
+      var s = 0, lo = Infinity, hi = -Infinity;
+      for (var i = 0; i < M; i++) { s += weights[i] * f[i]; lo = Math.min(lo, f[i]); hi = Math.max(hi, f[i]); }
+      return { k: k, avg: s / wSum, lo: lo, hi: hi };
+    });
+    var x = d3.scaleLinear().domain([0, N - 1]).range([m.l, W - m.r]);
+    var y = d3.scaleLinear().domain([vmin, vmax]).nice(4).range([H - m.b, m.t]);
+    svg.append('g').attr('transform', 'translate(' + m.l + ',0)')
+        .call(d3.axisLeft(y).ticks(4).tickSize(-(W - m.l - m.r)).tickFormat(function (d) { return d + '°'; }))
+        .call(function (g) { g.select('.domain').remove(); g.selectAll('line').attr('stroke', '#eef2f7');
+                             g.selectAll('text').attr('fill', '#64748b').style('font-size', '10px'); });
+    svg.append('g').attr('transform', 'translate(0,' + (H - m.b) + ')')
+        .call(d3.axisBottom(x).ticks(N).tickSize(3).tickFormat(function (k) {
+          return k % 3 === 0 || k === N - 1 ? d3.timeFormat('%H:%M')(times[k]) : ''; }))
+        .call(function (g) { g.select('.domain').attr('stroke', '#dde3ed'); g.selectAll('line').attr('stroke', '#cbd5e1');
+                             g.selectAll('text').attr('fill', '#64748b').style('font-size', '10px'); });
+    svg.append('path').datum(per).attr('fill', '#2563eb').attr('fill-opacity', 0.08)
+        .attr('d', d3.area().x(function (d) { return x(d.k); }).y0(function (d) { return y(d.lo); })
+            .y1(function (d) { return y(d.hi); }));
+    svg.append('path').datum(per).attr('fill', 'none').attr('stroke', '#2563eb').attr('stroke-width', 2)
+        .attr('d', d3.line().x(function (d) { return x(d.k); }).y(function (d) { return y(d.avg); }));
+    tl.stn = svg.append('path').attr('fill', 'none').attr('stroke', '#0f172a').attr('stroke-width', 1.2)
+        .attr('stroke-dasharray', '3,2');
+    tl.cursor = svg.append('line').attr('y1', m.t - 4).attr('y2', H - m.b).attr('stroke', '#0f172a').attr('stroke-width', 1.5);
+    tl.knob = svg.append('circle').attr('r', 5).attr('fill', '#2563eb').attr('stroke', '#fff').attr('stroke-width', 2);
+    tl.x = x; tl.y = y; tl.per = per;
+    drawTimelineStation(pinnedIdx >= 0 ? pinnedIdx : hoverIdx);
+    updateTimeline();
+  }
+
+  function drawTimelineStation(i) {
+    if (!tl.stn) return;
+    tl.stn.attr('d', i < 0 ? null : d3.line().x(function (d, k) { return tl.x(k); })
+        .y(function (d) { return tl.y(d[i]); })(vals));
+  }
+
+  function updateTimeline() {
+    var p = Math.min(pos(), N - 1), xp = tl.x(p);
+    var a = Math.floor(p), b = Math.min(a + 1, N - 1), f = p - a;
+    var avg = tl.per[a].avg + (tl.per[b].avg - tl.per[a].avg) * f;
+    tl.cursor.attr('x1', xp).attr('x2', xp);
+    tl.knob.attr('cx', xp).attr('cy', tl.y(avg));
+  }
+
+  var scrubbing = false;
+  function scrubTo(event) {
+    var r = document.getElementById('timeline').getBoundingClientRect();
+    var p = Math.max(0, Math.min(N - 1, tl.x.invert(event.clientX - r.left)));
+    var a = Math.floor(p);
+    setState(a, Math.min(a + 1, N - 1), p - a);
+  }
+  var tlEl = document.getElementById('timeline');
+  tlEl.addEventListener('pointerdown', function (e) { pause(); scrubbing = true; tlEl.setPointerCapture(e.pointerId); scrubTo(e); });
+  tlEl.addEventListener('pointermove', function (e) { if (scrubbing) scrubTo(e); });
+  tlEl.addEventListener('pointerup', function () {
+    scrubbing = false;
+    goTo(Math.round(pos()));   // Settle on the nearest hour
+  });
+
+  // ── Rendering a state ─────────────────────────────────────────────────────
+  function setState(a, b, t) {
+    if (cur.a === a && cur.b === b && cur.t === t) return;
+    cur = { a: a, b: b, t: t };
+    computeVals();
+    draw();
+    updateStats();
+    updateTimeline();
+    updateStation();
+    updateTooltip();
+  }
+
+  // ── Playback ──────────────────────────────────────────────────────────────
+  // Each hour k is a segment: stay for 'hold' seconds (longer on the newest hour), then transition to the next hour.
+  var cfg = { hold: 1.0, trans: 1.2, end: 3, ease: 'cubic', loop: true };
+  var EASE = { cubic: d3.easeCubicInOut, sine: d3.easeSinInOut, linear: d3.easeLinear };
+  var playing = false, seg = 0, segStart = 0, raf = 0, tween = null;
+
+  function holdOf(k) { return cfg.hold + (k === N - 1 ? cfg.end : 0); }
+
+  function tick(now) {
+    raf = requestAnimationFrame(tick);
+    if (tween) {   // a step or a seek, from where we are to an hour
+      var f = cfg.trans ? Math.min(1, (now - tween.start) / (cfg.trans * 1000)) : 1;
+      var e = EASE[cfg.ease](f);
+      for (var i = 0; i < M; i++) curVals[i] = tween.from[i] + (vals[tween.to][i] - tween.from[i]) * e;
+      var p = tween.fromPos + (tween.to - tween.fromPos) * e;
+      var a = Math.floor(p);
+      cur = { a: a, b: Math.min(a + 1, N - 1), t: p - a };
+      draw(); updateStats(); updateTimeline(); updateStation(); updateTooltip();
+      if (f >= 1) { var k = tween.to; tween = null; cur = { a: -1 }; setState(k, k, 0); if (!playing) stopLoop(); }
+      return;
+    }
+    if (!playing) { stopLoop(); return; }
+    var el = (now - segStart) / 1000, hold = holdOf(seg);
+    if (el < hold) { setState(seg, seg, 0); return; }
+    var next = seg + 1 < N ? seg + 1 : 0;
+    if (next === 0 && !cfg.loop) { pause(); return; }
+    if (el < hold + cfg.trans) { setState(seg, next, EASE[cfg.ease]((el - hold) / cfg.trans)); return; }
+    seg = next;
+    segStart += (hold + cfg.trans) * 1000;
+    if (now - segStart > 1000) segStart = now;   // the tab was hidden, don't race to catch up
+    setState(seg, seg, 0);
+  }
+
+  function startLoop() { if (!raf) raf = requestAnimationFrame(tick); }
+  function stopLoop() { cancelAnimationFrame(raf); raf = 0; }
+
+  function play() {
+    if (playing) return;
+    tween = null;
+    seg = Math.round(pos()) % N;
+    if (seg === N - 1 && !cfg.loop) seg = 0;   // at the end, start over
+    setState(seg, seg, 0);
+    segStart = performance.now();
+    playing = true;
+    playButton();
+    startLoop();
+  }
+
+  function pause() {
+    playing = false;
+    playButton();
+  }
+
+  function playButton() {
+    document.getElementById('b-play').innerHTML = playing ? '&#10074;&#10074; Pause' : '&#9654; Play';
+  }
+
+  // Animate from what is shown to hour k, with the same transition as during playback
+  function goTo(k) {
+    pause();
+    k = Math.max(0, Math.min(N - 1, k));
+    tween = { from: Float32Array.from(curVals), fromPos: pos(), to: k, start: performance.now() };
+    startLoop();
+  }
+
+  document.getElementById('b-play').onclick = function () { playing ? pause() : play(); };
+  document.getElementById('b-prev').onclick = function () { goTo(Math.ceil(pos()) - 1); };
+  document.getElementById('b-next').onclick = function () { goTo(Math.floor(pos()) + 1); };
+  document.getElementById('b-first').onclick = function () { goTo(0); };
+  document.getElementById('b-last').onclick = function () { goTo(N - 1); };
+  document.addEventListener('keydown', function (e) {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    var map = { ' ': 'b-play', ArrowLeft: 'b-prev', ArrowRight: 'b-next', Home: 'b-first', End: 'b-last' };
+    if (map[e.key]) { e.preventDefault(); document.getElementById(map[e.key]).click(); }
+  });
+
+  // ── Settings, remembered between visits ───────────────────────────────────
+  function initSettings() {
+    try { Object.assign(cfg, JSON.parse(localStorage.getItem('clover-playback') || '{}')); } catch (e) { /* defaults */ }
+    try { borders = localStorage.getItem('clover-borders') === '1'; } catch (e) { borders = false; }
+    var ids = { hold: 'c-hold', trans: 'c-trans', end: 'c-end' };
+    Object.keys(ids).forEach(function (key) {
+      var el = document.getElementById(ids[key]);
+      el.value = cfg[key];
+      el.addEventListener('input', function () { cfg[key] = parseFloat(el.value); settingsChanged(); });
+    });
+    var ease = document.getElementById('c-ease'); ease.value = cfg.ease;
+    ease.addEventListener('change', function () { cfg.ease = ease.value; settingsChanged(); });
+    var loop = document.getElementById('c-loop'); loop.checked = cfg.loop;
+    loop.addEventListener('change', function () { cfg.loop = loop.checked; settingsChanged(); });
+    var bd = document.getElementById('c-border'); bd.checked = borders;
+    bd.addEventListener('change', function () {
+      borders = bd.checked;
+      try { localStorage.setItem('clover-borders', borders ? '1' : '0'); } catch (e) { /* not remembered */ }
+      draw();
+    });
+    showSettings();
+  }
+
+  function settingsChanged() {
+    try { localStorage.setItem('clover-playback', JSON.stringify(cfg)); } catch (e) { /* not remembered */ }
+    showSettings();
+    // Keep the place in the current segment as a fraction, so a change does not jump back or forward
+    if (playing) {
+      var now = performance.now(), el = (now - segStart) / 1000;
+      if (cur.a === cur.b) segStart = now - Math.min(el, holdOf(seg)) * 1000;
+      else segStart = now - (holdOf(seg) + cur.t * cfg.trans) * 1000;
+    }
+  }
+
+  function showSettings() {
+    document.getElementById('v-hold').textContent = cfg.hold.toFixed(1) + ' s';
+    document.getElementById('v-trans').textContent = cfg.trans.toFixed(1) + ' s';
+    document.getElementById('v-end').textContent = cfg.end.toFixed(1) + ' s';
+    var total = N * cfg.hold + (N - 1) * cfg.trans + cfg.end + (cfg.loop ? cfg.trans : 0);
+    document.getElementById('cycle').innerHTML =
+        'All ' + N + ' hours take <b>' + total.toFixed(0) + ' s</b>' + (cfg.loop ? ', then it starts over' : '') +
+        '.<br>One hour of weather per <b>' + (cfg.hold + cfg.trans).toFixed(1) + ' s</b>.';
+  }
+
+  // ── Start ─────────────────────────────────────────────────────────────────
+  Promise.all([d3.json('files/weather_24h.json'), d3.json('files/se.json')]).then(function (res) {
+    var h = res[0], se = res[1];
+    if (!h.frames || h.frames.length < 2) {
+      var n = h.frames ? h.frames.length : 0;
+      document.getElementById('data-tag').textContent = 'Collecting history';
+      document.getElementById('stn').innerHTML = '<div class="placeholder">Only ' + n + ' hourly reading' +
+          (n === 1 ? '' : 's') + ' saved so far.<br>The playback starts when there are two,<br>' +
+          'and covers 24 hours after a day.</div>';
+      return;
+    }
+    swe = topojson.feature(se, se.objects.subunits);
+    prepare(h);
+    curVals = Float32Array.from(vals[0]);
+    var pts = stations.map(function (s) { return [s.lon, s.lat]; });
+    delaunay = d3.geoDelaunay(pts);
+    cellsGeo = d3.geoVoronoi().x(function (s) { return s.lon; }).y(function (s) { return s.lat; })(stations).polygons().features;
+    areaWeights();
+    var gaps = est.reduce(function (n, f) { return n + f.reduce(function (a, b) { return a + b; }, 0); }, 0);
+    document.getElementById('data-tag').textContent = 'Last ' + N + ' hours · ' + M + ' stations' +
+        (gaps ? ' · ' + gaps + ' gaps filled' : '');
+    initSettings();
+    layout();
+    buildTimeline();
+    cur = { a: -1 };
+    setState(0, 0, 0);
+    play();
+
+    var timer;
+    window.addEventListener('resize', function () {
+      clearTimeout(timer);
+      timer = setTimeout(function () { layout(); buildTimeline(); buildStation(pinnedIdx >= 0 ? pinnedIdx : -1); }, 120);
+    });
+  }).catch(function (e) {
+    document.getElementById('data-tag').textContent = 'Failed to load data';
+    console.error(e);
+  });
+})();
+</script>
+</body>
+</html>

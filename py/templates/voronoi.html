@@ -50,6 +50,18 @@ body {
   letter-spacing: 0.3px;
   margin-left: 6px;
 }
+.header-right { display: flex; align-items: center; gap: 14px; }
+.nav-link {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: none;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  padding: 3px 10px;
+  white-space: nowrap;
+}
+.nav-link:hover { background: var(--accent); color: #fff; }
 .updated-time {
   font-family: 'Share Tech Mono', monospace;
   font-size: 0.78rem;
@@ -279,7 +291,10 @@ body {
 
 <header class="app-header">
   <div class="logo">&#127777; CLOVER<span>&#8212; Sweden Temperature</span></div>
-  <div id="updated-time" class="updated-time">Loading&hellip;</div>
+  <div class="header-right">
+    <div id="updated-time" class="updated-time">Loading&hellip;</div>
+    <a class="nav-link" href="clover/history">&#9654; Last 24 hours</a>
+  </div>
 </header>
 
 <div class="stat-row">

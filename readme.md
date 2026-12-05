@@ -47,6 +47,14 @@ A variation of techniques is used, deploying a client-server architecture.
     6 timers listed.
     Pass --all to see loaded but inactive timers, too.
     
+### Last 24 hours page
+
+`collector.py` also keeps the last 24 readings in `py/static/weather_24h.json` (see `py/history.py`), so it should
+run once per hour. The page `/clover/history` (linked from the map as "Last 24 hours") plays them as an animation:
+each hour is shown for a while and then blends into the next. The colour scale is the same for all hours, and the
+Voronoi cells are built once from all stations, a missing reading is estimated from the hours before and after.
+The playback needs two readings and covers 24 hours after one day.
+
 A few tools is used to build the infrastructure, such as [Flask](http://flask.pocoo.org/), 
 [Gunicorn](https://gunicorn.org/), [Boostrap](https://getbootstrap.com/), [jQuery](https://jquery.com/), 
 [requests](http://docs.python-requests.org/en/master/). 

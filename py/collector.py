@@ -18,6 +18,8 @@ import math
 import re
 import time
 
+import history
+
 MAX_AGE = 2 * 3600      # seconds, observations older than this are marked as inactive
 DUPLICATE_DIST = 0.25   # km, stations closer than this are considered to be the same station
 
@@ -292,4 +294,10 @@ if __name__ == "__main__":
         sys.exit(1)
 
     store(weather_data)
+    try:
+        # The last 24 readings, for the playback page. A failure here must not stop the live map
+        h = history.append(weather_data, "./static/weather_24h.json")
+        logger.info("History: {} readings".format(len(h["frames"])))
+    except Exception as e:
+        logger.error("History not stored: {}".format(e))
     logger.info("Done")

@@ -26,6 +26,12 @@ def index():
     return render_template('voronoi.html')
 
 
+@app.route("/history", methods=['GET'])
+@app.route("/clover/history", methods=['GET'])
+def history():
+    return render_template('history.html')
+
+
 @app.route('/files/<filename>', methods=['GET'])
 @app.route('/clover/files/<filename>', methods=['GET'])
 def download(filename):
