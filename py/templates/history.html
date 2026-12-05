@@ -108,7 +108,7 @@ body { background: var(--bg); color: var(--text); font-family: 'Exo 2', sans-ser
   <div class="logo">&#127777; CLOVER<span>&#8212; 24 hour playback</span></div>
   <div class="header-right">
     <div class="tag" id="data-tag">Loading&hellip;</div>
-    <a class="nav-link" href="./">&#8592; Live map</a>
+    <a class="nav-link" id="live-link" href="./">&#8592; Live map</a>
   </div>
 </header>
 
@@ -654,6 +654,9 @@ body { background: var(--bg); color: var(--text); font-family: 'Exo 2', sans-ser
         'All ' + N + ' hours take <b>' + total.toFixed(0) + ' s</b>' + (cfg.loop ? ', then it starts over' : '') +
         '.<br>One hour of weather per <b>' + (cfg.hold + cfg.trans).toFixed(1) + ' s</b>.';
   }
+
+  // Behind nginx the page can be reached as /clover/history or /clover/clover/history, the map is always /clover/
+  if (location.pathname.indexOf('/clover/') === 0) document.getElementById('live-link').href = '/clover/';
 
   // ── Start ─────────────────────────────────────────────────────────────────
   Promise.all([d3.json('files/weather_24h.json'), d3.json('files/se.json')]).then(function (res) {
