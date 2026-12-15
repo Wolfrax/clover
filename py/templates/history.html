@@ -94,7 +94,8 @@ body { background: var(--bg); color: var(--text); font-family: 'Exo 2', sans-ser
   html, body { height: auto; }
   .main { grid-template-columns: 1fr; grid-template-rows: auto; flex: none; }
   .side { overflow: visible; }
-  #map-wrap { height: 130vw; flex: none; }
+  /* Same map height as the static page on iPad and phones (its map panel is 680 px tall) */
+  #map-wrap { height: 594px; flex: none; }
   .tag, .transport .hint { display: none; }
   .logo span { display: block; margin-left: 0; font-size: 0.8rem; }
   .app-header, .stat-row, .main { padding-left: 10px; padding-right: 10px; }
