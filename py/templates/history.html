@@ -37,6 +37,10 @@ body { background: var(--bg); color: var(--text); font-family: 'Exo 2', sans-ser
 .stat-card .sub { font-size: 0.72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stat-card.cold .value { color: var(--cold); }
 .stat-card.hot  .value { color: var(--warm); }
+/* Min and max: click to follow that station on the map while it plays */
+.stat-card.pickable { cursor: pointer; }
+.stat-card.pickable:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.stat-card.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent), var(--shadow); }
 .stat-card.clock .value { font-family: 'Share Tech Mono', monospace; font-size: 1.9rem; color: var(--accent); }
 .main { display: grid; grid-template-columns: 1fr 300px; gap: 10px; padding: 0 24px 10px;
         flex: 1 1 0; min-height: 520px; grid-template-rows: minmax(0, 1fr); }
@@ -119,12 +123,12 @@ body { background: var(--bg); color: var(--text); font-family: 'Exo 2', sans-ser
     <div class="value" id="s-time">--:--</div>
     <div class="sub" id="s-date">&nbsp;</div>
   </div>
-  <div class="stat-card cold">
+  <div class="stat-card cold pickable" id="card-min" role="button" tabindex="0" title="Show on the map">
     <div class="label">Min Temperature</div>
     <div class="value" id="s-min">&mdash;</div>
     <div class="sub" id="s-min-stn">&nbsp;</div>
   </div>
-  <div class="stat-card hot">
+  <div class="stat-card hot pickable" id="card-max" role="button" tabindex="0" title="Show on the map">
     <div class="label">Max Temperature</div>
     <div class="value" id="s-max">&mdash;</div>
     <div class="sub" id="s-max-stn">&nbsp;</div>
@@ -294,6 +298,7 @@ body { background: var(--bg); color: var(--text); font-family: 'Exo 2', sans-ser
   var canvas = document.getElementById('map'), ctx = canvas.getContext('2d');
   var projection, cellPaths, swePath, cellsGeo, dpr = 1, cssW = 0, cssH = 0;
   var hoverIdx = -1, pinnedIdx = -1, borders = false;
+  var follow = null;   // 'min' or 'max': the pinned cell follows the coldest or warmest station, hour by hour
 
   function layout() {
     var wrap = document.getElementById('map-wrap');
@@ -339,6 +344,13 @@ body { background: var(--bg); color: var(--text); font-family: 'Exo 2', sans-ser
     ctx.restore();
     ctx.strokeStyle = '#7a8fa8'; ctx.lineWidth = 1;
     ctx.stroke(swePath);
+    // A dot at the pinned station, to find it also when its cell is small
+    if (pinnedIdx >= 0) {
+      var xy = projection([stations[pinnedIdx].lon, stations[pinnedIdx].lat]);
+      ctx.beginPath(); ctx.arc(xy[0], xy[1], 3.5, 0, 2 * Math.PI);
+      ctx.fillStyle = '#0f172a'; ctx.fill();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke();
+    }
   }
 
   function stationAt(event) {
@@ -366,9 +378,37 @@ body { background: var(--bg); color: var(--text); font-family: 'Exo 2', sans-ser
   });
   canvas.addEventListener('click', function (event) {
     var i = stationAt(event);
+    setFollow(null);
     pinnedIdx = i === pinnedIdx ? -1 : i;
     buildStation(pinnedIdx >= 0 ? pinnedIdx : hoverIdx);
     draw();
+  });
+
+  // The Min and Max cards: click to pin the coldest or warmest station and follow it as the hours change,
+  // click again to let go
+  function setFollow(which) {
+    follow = which;
+    document.getElementById('card-min').classList.toggle('active', which === 'min');
+    document.getElementById('card-max').classList.toggle('active', which === 'max');
+  }
+  [['card-min', 'min'], ['card-max', 'max']].forEach(function (c) {
+    var card = document.getElementById(c[0]);
+    function pick() {
+      if (!curVals) return;
+      if (follow === c[1]) { setFollow(null); pinnedIdx = -1; buildStation(hoverIdx); draw(); return; }
+      setFollow(c[1]);
+      pinnedIdx = -1;      // updateStats() pins the station
+      updateStats();
+      // On a phone or iPad the map may be below the cards
+      var r = document.querySelector('.map-panel').getBoundingClientRect();
+      if (r.top > window.innerHeight * 0.6) {
+        document.querySelector('.map-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+    card.addEventListener('click', pick);
+    card.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); }
+    });
   });
 
   function isEstimated(i) {
@@ -457,6 +497,10 @@ body { background: var(--bg); color: var(--text); font-family: 'Exo 2', sans-ser
     document.getElementById('s-max-stn').textContent = stations[hi].station;
     document.getElementById('s-avg').textContent = (sum / wSum).toFixed(1) + '°';
     document.getElementById('frame-no').textContent = 'Hour ' + (Math.round(pos()) % N + 1) + ' of ' + N;
+    if (follow) {
+      var j = follow === 'min' ? lo : hi;
+      if (j !== pinnedIdx) { pinnedIdx = j; buildStation(j); draw(); }
+    }
   }
 
   // ── Timeline chart: average and min-max per hour, cursor, scrubbing ──────

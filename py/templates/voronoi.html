@@ -106,6 +106,12 @@ body {
 }
 .stat-card.cold .value { color: #4575b4; }
 .stat-card.hot  .value { color: #d73027; }
+/* Min and max: click to show the station on the map */
+.stat-card.pickable { cursor: pointer; }
+.stat-card.pickable:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.stat-card.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent), var(--shadow); }
+.mark-pulse { animation: mark-pulse 1.2s ease-out 3; transform-box: fill-box; transform-origin: center; }
+@keyframes mark-pulse { from { transform: scale(0.4); opacity: 1; } to { transform: scale(2.2); opacity: 0; } }
 .main-content {
   display: grid;
   grid-template-columns: 1fr 296px;
@@ -298,12 +304,12 @@ body {
 </header>
 
 <div class="stat-row">
-  <div class="stat-card cold">
+  <div class="stat-card cold pickable" id="card-min" role="button" tabindex="0" title="Show on the map">
     <div class="label">Min Temperature</div>
     <div class="value" id="stat-min">&mdash;</div>
     <div class="sub"  id="stat-min-stn">&nbsp;</div>
   </div>
-  <div class="stat-card hot">
+  <div class="stat-card hot pickable" id="card-max" role="button" tabindex="0" title="Show on the map">
     <div class="label">Max Temperature</div>
     <div class="value" id="stat-max">&mdash;</div>
     <div class="sub"  id="stat-max-stn">&nbsp;</div>
@@ -439,8 +445,8 @@ body {
   // ── Stat card population ──────────────────────────────────────────────────
   function populateStats(pts) {
     var stns   = pts.stns;
-    var minStn = stns.reduce(function (a, b) { return a.val < b.val ? a : b; });
-    var maxStn = stns.reduce(function (a, b) { return a.val > b.val ? a : b; });
+    minStn = stns.reduce(function (a, b) { return a.val < b.val ? a : b; });
+    maxStn = stns.reduce(function (a, b) { return a.val > b.val ? a : b; });
     var avg    = areaAverage(stns).toFixed(1);
     var smhi   = stns.filter(function (s) { return s.source === 'SMHI'; }).length;
 
@@ -468,6 +474,8 @@ body {
   // ── Voronoi map ───────────────────────────────────────────────────────────
   var geojson_swe, colorScale, stations, cells;
   var pinnedStation = null;
+  var minStn, maxStn;       // the stations shown in the Min and Max cards
+  var markLayer, mapPath, mapProjection;
 
   // Without borders each cell is outlined in its own colour, with no outline at all the browser
   // leaves faint seams between the cells
@@ -568,9 +576,7 @@ body {
           if (!pinnedStation) { clearPanel(); }
         })
         .on('click', function (event, d) {
-          var i = cells.features.indexOf(d);
-          pinnedStation = stations[i];
-          showPanel(stations[i]);
+          pinStation(stations[cells.features.indexOf(d)], false);
         });
 
     styleBorders();
@@ -594,6 +600,66 @@ body {
         .style('fill', 'none')
         .style('stroke', '#7a8fa8')
         .style('stroke-width', 1);
+
+    // The pinned cell, above everything (also the border, a coastal cell would otherwise be half hidden)
+    markLayer = svg.append('g').style('pointer-events', 'none');
+    mapPath = path;
+    mapProjection = projection;
+    drawMark(false);
+  }
+
+  // ── Pinned cell: outline, and a short pulse at the station to find a small cell ─
+  function drawMark(pulse) {
+    if (!markLayer) return;
+    markLayer.selectAll('*').remove();
+    if (!pinnedStation) return;
+    var i = stations.indexOf(pinnedStation);
+    if (i < 0) return;
+    markLayer.append('g').attr('clip-path', 'url(#swe-clip)').selectAll('path')
+        .data([['#ffffff', 4], ['#0f172a', 1.6]])
+        .join('path')
+        .attr('d', mapPath(cells.features[i]))
+        .style('fill', 'none')
+        .style('stroke', function (d) { return d[0]; })
+        .style('stroke-width', function (d) { return d[1]; });
+    var xy = mapProjection([pinnedStation.lon, pinnedStation.lat]);
+    markLayer.append('circle').attr('cx', xy[0]).attr('cy', xy[1]).attr('r', 3.5)
+        .style('fill', '#0f172a').style('stroke', '#ffffff').style('stroke-width', 1.5);
+    if (pulse) {
+      markLayer.append('circle').attr('class', 'mark-pulse').attr('cx', xy[0]).attr('cy', xy[1]).attr('r', 14)
+          .style('fill', 'none').style('stroke', '#0f172a').style('stroke-width', 2.5);
+    }
+  }
+
+  // Pin a station: details in the panel, its cell outlined. fromCard: picked with the Min or Max card
+  function pinStation(stn, fromCard) {
+    pinnedStation = stn;
+    if (stn) { showPanel(stn); } else { clearPanel(); }
+    drawMark(fromCard);
+    document.getElementById('card-min').classList.toggle('active', !!stn && fromCard && stn === minStn);
+    document.getElementById('card-max').classList.toggle('active', !!stn && fromCard && stn === maxStn);
+  }
+
+  // The Min and Max cards: click to show that station on the map, click again to let go
+  function initCards() {
+    [['card-min', function () { return minStn; }], ['card-max', function () { return maxStn; }]].forEach(function (c) {
+      var card = document.getElementById(c[0]);
+      function pick() {
+        var stn = c[1]();
+        if (!stn) return;
+        if (card.classList.contains('active')) { pinStation(null, false); return; }
+        pinStation(stn, true);
+        // On a phone or iPad the map may be below the cards
+        var r = document.querySelector('.map-panel').getBoundingClientRect();
+        if (r.top > window.innerHeight * 0.6) {
+          document.querySelector('.map-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }
+      card.addEventListener('click', pick);
+      card.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); }
+      });
+    });
   }
 
   // ── Station detail panel ──────────────────────────────────────────────────
@@ -700,6 +766,7 @@ body {
 
       populateStats(pts);
       initBorderToggle();
+      initCards();
       renderMap();
       buildDistChart(pts.min, pts.max);
 
